@@ -1482,7 +1482,8 @@ function user_ipwhois($ip)
 	$match = array();
 
 	// Test for referrals from $whois_host to other whois databases, roll on rwhois
-	if (preg_match('#ReferralServer:[\x20]*whois://(.+)#im', $ipwhois, $match))
+	// Search for referral servers with or without the "whois://" prefix
+	if (preg_match('#ReferralServer:[\x20]*whois://(.+)#im', $ipwhois, $match) || preg_match('#ReferralServer:[\x20]*([^/]+)$#im', $ipwhois, $match))
 	{
 		if (strpos($match[1], ':') !== false)
 		{
@@ -2759,6 +2760,28 @@ function group_user_add($group_id, $user_id_ary = false, $username_ary = false, 
 		return 'GROUP_USERS_EXIST';
 	}
 
+	/**
+	 * Event before users are added to a group
+	 *
+	 * @event core.group_add_user_before
+	 * @var	int		group_id		ID of the group to which users are added
+	 * @var	string 	group_name		Name of the group
+	 * @var	array	user_id_ary		IDs of the users to be added
+	 * @var	array	username_ary	Names of the users to be added
+	 * @var	int		pending			Pending setting, 1 if user(s) added are pending
+	 * @var	array	add_id_ary		IDs of the users to be added who are not members yet
+	 * @since 3.3.15-RC1
+	 */
+	$vars = array(
+		'group_id',
+		'group_name',
+		'user_id_ary',
+		'username_ary',
+		'pending',
+		'add_id_ary',
+	);
+	extract($phpbb_dispatcher->trigger_event('core.group_add_user_before', compact($vars)));
+
 	$db->sql_transaction('begin');
 
 	// Insert the new users
@@ -3554,6 +3577,65 @@ function group_memberships($group_id_ary = false, $user_id_ary = false, $return_
 	$db->sql_freeresult($result);
 
 	return $return;
+}
+
+/**
+* Get the groups out of the given ones that hold administrative permissions
+*
+* A group counts as administrative if it is assigned an admin role (a_) or
+* has at least one a_ permission set to yes. Users that can manage such a
+* group (e.g. group leaders in the UCP) must not be able to hand out these
+* permissions by adding members, so those groups are to be managed in the ACP.
+*
+* @param int[] $group_ids Group ids to check
+*
+* @return array Group ids that hold administrative permissions
+*/
+function phpbb_filter_admin_group_ids(array $group_ids): array
+{
+	global $db;
+
+	$group_ids = array_unique(array_map('intval', $group_ids));
+
+	if (empty($group_ids))
+	{
+		return [];
+	}
+
+	$admin_group_ids = [];
+
+	// Groups with an admin role assigned
+	$sql = 'SELECT DISTINCT ag.group_id
+		FROM ' . ACL_GROUPS_TABLE . ' ag, ' . ACL_ROLES_TABLE . " r
+		WHERE ag.auth_role_id = r.role_id
+			AND r.role_type = 'a_'
+			AND " . $db->sql_in_set('ag.group_id', $group_ids);
+	$result = $db->sql_query($sql);
+	while ($row = $db->sql_fetchrow($result))
+	{
+		$admin_group_ids[(int) $row['group_id']] = true;
+	}
+	$db->sql_freeresult($result);
+
+	// Groups with admin permissions set directly
+	$remaining = array_diff($group_ids, array_keys($admin_group_ids));
+	if (!empty($remaining))
+	{
+		$sql = 'SELECT DISTINCT ag.group_id
+			FROM ' . ACL_GROUPS_TABLE . ' ag, ' . ACL_OPTIONS_TABLE . ' o
+			WHERE ag.auth_option_id = o.auth_option_id
+				AND ag.auth_setting = ' . ACL_YES . '
+				AND o.auth_option ' . $db->sql_like_expression('a_' . $db->get_any_char()) . '
+				AND ' . $db->sql_in_set('ag.group_id', $remaining);
+		$result = $db->sql_query($sql);
+		while ($row = $db->sql_fetchrow($result))
+		{
+			$admin_group_ids[(int) $row['group_id']] = true;
+		}
+		$db->sql_freeresult($result);
+	}
+
+	return array_keys($admin_group_ids);
 }
 
 /**

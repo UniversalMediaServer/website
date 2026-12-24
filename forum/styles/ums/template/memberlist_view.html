@@ -29,7 +29,7 @@
 			<!-- IF U_USER_OCBAN --> [ <a href="{U_USER_OCBAN}">{L_USER_OCBAN}</a> ]<!-- ENDIF -->
 			<!-- End custom code -->
 
-			<!-- IF U_USER_BAN --> [ <a href="{U_USER_BAN}">{L_USER_BAN}</a> ]<!-- ENDIF -->
+			<!-- IF U_USER_BAN --> [ <a href="{U_USER_BAN}"><!-- IF S_USER_BANNED -->{L_USER_BANNED}<!-- ELSE -->{L_USER_BAN}<!-- ENDIF --></a> ]<!-- ENDIF -->
 			<!-- IF U_SWITCH_PERMISSIONS --> [ <a href="{U_SWITCH_PERMISSIONS}">{L_USE_PERMISSIONS}</a> ]<!-- ENDIF -->
 		</dd>
 		<!-- IF not AVATAR_IMG -->

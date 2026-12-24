@@ -247,6 +247,15 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 		$ex_fid_ary = array_unique(array_merge(array_keys($auth->acl_getf('!f_read', true)), array_keys($auth->acl_getf('!f_search', true))));
 	}
 
+	// Consider if there are any forums where can read forum = no, can read topics = yes
+	// In these cases, the user should see the topic title in the search results but not the link to the topic (or any posts) because they don't have the permissions
+	if ($show_results == 'topics' && $search_fields == 'titleonly')
+	{
+		// The user could get here from a quick search through the viewforum page, or by doing a main search displayed by topics and searching only the topic titles.
+		// Allow the 'can read topics = yes' forums back in to the search by removing from $ex_fid_ary any of the 'can read topics' forums
+		$ex_fid_ary = array_diff($ex_fid_ary, array_keys($auth->acl_getf('f_list_topics', true)));
+	}
+
 	$not_in_fid = (count($ex_fid_ary)) ? 'WHERE ' . $db->sql_in_set('f.forum_id', $ex_fid_ary, true) . " OR (f.forum_password <> '' AND fa.user_id <> " . (int) $user->data['user_id'] . ')' : "";
 
 	$sql = 'SELECT f.forum_id, f.forum_name, f.parent_id, f.forum_type, f.right_id, f.forum_password, f.forum_flags, fa.user_id
@@ -259,12 +268,18 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 
 	$right_id = 0;
 	$reset_search_forum = true;
+	$unlocked_forum_ids = [];
 	while ($row = $db->sql_fetchrow($result))
 	{
-		if ($row['forum_password'] && $row['user_id'] != $user->data['user_id'])
+		if ($row['forum_password'])
 		{
-			$ex_fid_ary[] = (int) $row['forum_id'];
-			continue;
+			if ($row['user_id'] != $user->data['user_id'])
+			{
+				$ex_fid_ary[] = (int) $row['forum_id'];
+				continue;
+			}
+
+			$unlocked_forum_ids[] = (int) $row['forum_id'];
 		}
 
 		// Exclude forums from active topics
@@ -697,10 +712,10 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 	$hilit = str_replace(' ', '|', $hilit);
 
 	$u_hilit = urlencode(html_entity_decode(str_replace('|', ' ', $hilit), ENT_COMPAT));
-	$u_show_results = '&amp;sr=' . $show_results;
+	$u_show_results = 'sr=' . $show_results;
 	$u_search_forum = implode('&amp;fid%5B%5D=', $search_forum);
 
-	$u_search = append_sid("{$phpbb_root_path}search.$phpEx", $u_sort_param . $u_show_results);
+	$u_search = append_sid("{$phpbb_root_path}search.$phpEx", (($u_sort_param) ? $u_sort_param . '&amp;' : '') . $u_show_results);
 	$u_search .= ($search_id) ? '&amp;search_id=' . $search_id : '';
 	$u_search .= ($u_hilit) ? '&amp;keywords=' . urlencode(html_entity_decode($keywords, ENT_COMPAT)) : '';
 	$u_search .= ($search_terms != 'all') ? '&amp;terms=' . $search_terms : '';
@@ -914,14 +929,38 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 			// If we have some shadow topics, update the rowset to reflect their topic information
 			if (count($shadow_topic_list))
 			{
-				$sql = 'SELECT *
-					FROM ' . TOPICS_TABLE . '
-					WHERE ' . $db->sql_in_set('topic_id', array_keys($shadow_topic_list));
+				$sql_array = [
+					'SELECT'	=> 't.*, f.forum_password',
+					'FROM'		=> [
+						TOPICS_TABLE		=> 't'
+					],
+					'LEFT_JOIN'	=> [[
+						'FROM'	=> [FORUMS_TABLE => 'f'],
+						'ON'	=> 'f.forum_id = t.forum_id',
+					]],
+					'WHERE'		=> $db->sql_in_set('t.topic_id', array_keys($shadow_topic_list)),
+				];
+
+				$sql = $db->sql_build_query('SELECT', $sql_array);
 				$result = $db->sql_query($sql);
 
 				while ($row = $db->sql_fetchrow($result))
 				{
 					$orig_topic_id = $shadow_topic_list[$row['topic_id']];
+
+					// Do not include those topics the user has no permission to access
+					if (!$auth->acl_gets('f_read', 'f_list_topics', $row['forum_id']))
+					{
+						unset($rowset[$orig_topic_id]);
+						continue;
+					}
+
+					// Keep the shadow topic data if the moved topic itself is not visible or in a locked password forum
+					if (!$phpbb_content_visibility->is_visible('topic', $row['forum_id'], $row) ||
+						(!empty($row['forum_password']) && !in_array((int) $row['forum_id'], $unlocked_forum_ids)))
+					{
+						continue;
+					}
 
 					// We want to retain some values
 					$row = array_merge($row, array(
@@ -929,6 +968,9 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 						'topic_status'		=> $rowset[$orig_topic_id]['topic_status'],
 						'forum_name'		=> $rowset[$orig_topic_id]['forum_name'])
 					);
+
+					// Forum password no longer needed
+					unset($row['forum_password']);
 
 					$rowset[$orig_topic_id] = $row;
 				}
@@ -1036,7 +1078,7 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 					FROM ' . ATTACHMENTS_TABLE . '
 					WHERE ' . $db->sql_in_set('post_msg_id', $attach_list) . '
 						AND in_message = 0
-					ORDER BY filetime DESC, post_msg_id ASC';
+					ORDER BY attach_id DESC, post_msg_id ASC';
 				$result = $db->sql_query($sql);
 
 				while ($row = $db->sql_fetchrow($result))
@@ -1157,10 +1199,10 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 					'S_TOPIC_DELETED'		=> $topic_deleted,
 					'S_HAS_POLL'			=> ($row['poll_start']) ? true : false,
 
-					'U_LAST_POST'			=> append_sid("{$phpbb_root_path}viewtopic.$phpEx", 'p=' . $row['topic_last_post_id']) . '#p' . $row['topic_last_post_id'],
+					'U_LAST_POST'			=> $auth->acl_get('f_read', $forum_id) ? append_sid("{$phpbb_root_path}viewtopic.$phpEx", 'p=' . $row['topic_last_post_id']) . '#p' . $row['topic_last_post_id'] : false,
 					'U_LAST_POST_AUTHOR'	=> get_username_string('profile', $row['topic_last_poster_id'], $row['topic_last_poster_name'], $row['topic_last_poster_colour']),
 					'U_TOPIC_AUTHOR'		=> get_username_string('profile', $row['topic_poster'], $row['topic_first_poster_name'], $row['topic_first_poster_colour']),
-					'U_NEWEST_POST'			=> append_sid("{$phpbb_root_path}viewtopic.$phpEx", $view_topic_url_params . '&amp;view=unread') . '#unread',
+					'U_NEWEST_POST'			=> $auth->acl_get('f_read', $forum_id) ? append_sid("{$phpbb_root_path}viewtopic.$phpEx", $view_topic_url_params . '&amp;view=unread') . '#unread' : false,
 					'U_MCP_REPORT'			=> append_sid("{$phpbb_root_path}mcp.$phpEx", 'i=reports&amp;mode=reports&amp;t=' . $result_topic_id, true, $user->session_id),
 					'U_MCP_QUEUE'			=> $u_mcp_queue,
 				);
@@ -1230,7 +1272,7 @@ if ($keywords || $author || $author_id || $search_id || $submit)
 				'TOPIC_REPLIES'		=> $replies,
 				'TOPIC_VIEWS'		=> $row['topic_views'],
 
-				'U_VIEW_TOPIC'		=> $view_topic_url,
+				'U_VIEW_TOPIC'		=> $auth->acl_get('f_read', $forum_id) ? $view_topic_url : false,
 				'U_VIEW_FORUM'		=> append_sid("{$phpbb_root_path}viewforum.$phpEx", 'f=' . $forum_id),
 				'U_VIEW_POST'		=> (!empty($row['post_id'])) ? append_sid("{$phpbb_root_path}viewtopic.$phpEx", 'p=' . $row['post_id'] . (($u_hilit) ? '&amp;hilit=' . $u_hilit : '')) . '#p' . $row['post_id'] : '',
 			));

@@ -70,12 +70,12 @@ class request implements \phpbb\request\request_interface
 
 		foreach ($this->super_globals as $const => $super_global)
 		{
-			$this->input[$const] = isset($GLOBALS[$super_global]) ? $GLOBALS[$super_global] : array();
+			$this->input[$const] = isset($GLOBALS[$super_global]) ? (array) $GLOBALS[$super_global] : array();
 		}
 
 		// simulate request_order = GP
-		$this->original_request = $this->input[\phpbb\request\request_interface::REQUEST];
-		$this->input[\phpbb\request\request_interface::REQUEST] = $this->input[\phpbb\request\request_interface::POST] + $this->input[\phpbb\request\request_interface::GET];
+		$this->original_request = (array) $this->input[\phpbb\request\request_interface::REQUEST];
+		$this->input[\phpbb\request\request_interface::REQUEST] = (array) $this->input[\phpbb\request\request_interface::POST] + (array) $this->input[\phpbb\request\request_interface::GET];
 
 		if ($disable_super_globals)
 		{
@@ -374,7 +374,8 @@ class request implements \phpbb\request\request_interface
 	*									The super global from which names shall be taken
 	*
 	* @return	array	All variable names that are set for the super global.
-	*					Pay attention when using these, they are unsanitised!
+	*					Only names consisting of alphanumeric characters,
+	*					underscores and hyphens are returned.
 	*/
 	public function variable_names($super_global = \phpbb\request\request_interface::REQUEST)
 	{
@@ -383,7 +384,10 @@ class request implements \phpbb\request\request_interface
 			return array();
 		}
 
-		return array_keys($this->input[$super_global]);
+		// Skip names that could not have been sent by a legitimate form or link
+		return array_values(array_filter(array_keys($this->input[$super_global]), function ($name) {
+			return (bool) preg_match('/^[a-zA-Z0-9_\-]+$/D', (string) $name);
+		}));
 	}
 
 	/**

@@ -1528,6 +1528,10 @@
             "oauth_state": [
                 "VCHAR",
                 ""
+            ],
+            "state_time": [
+                "TIMESTAMP",
+                0
             ]
         },
         "KEYS": {
@@ -1538,6 +1542,12 @@
             "provider": [
                 "INDEX",
                 "provider"
+            ],
+            "state_time": [
+                "INDEX",
+                [
+                    "state_time"
+                ]
             ]
         }
     },
@@ -2547,6 +2557,13 @@
                 [
                     "session_forum_id"
                 ]
+            ],
+            "session_user_time": [
+                "INDEX",
+                [
+                    "session_user_id",
+                    "session_time"
+                ]
             ]
         }
     },
@@ -2757,7 +2774,7 @@
                 0
             ],
             "topic_views": [
-                "UINT",
+                "ULINT",
                 0
             ],
             "topic_status": [
@@ -3176,7 +3193,7 @@
                 ""
             ],
             "user_last_confirm_key": [
-                "VCHAR:10",
+                "VCHAR:32",
                 ""
             ],
             "user_last_search": [

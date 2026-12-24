@@ -319,7 +319,7 @@ class acp_board
 					'vars'	=> array(
 						'legend1'		=> 'ACP_COOKIE_SETTINGS',
 						'cookie_domain'	=> array('lang' => 'COOKIE_DOMAIN',	'validate' => 'string',	'type' => 'text::255', 'explain' => true),
-						'cookie_name'	=> array('lang' => 'COOKIE_NAME',	'validate' => 'string',	'type' => 'text::16', 'explain' => true),
+						'cookie_name'	=> array('lang' => 'COOKIE_NAME',	'validate' => 'cookie_name',	'type' => 'text::16', 'explain' => true),
 						'cookie_path'	=> array('lang'	=> 'COOKIE_PATH',	'validate' => 'string',	'type' => 'text::255', 'explain' => true),
 						'cookie_secure'	=> array('lang' => 'COOKIE_SECURE',	'validate' => 'bool',	'type' => 'radio:enabled_disabled', 'explain' => true),
 						'cookie_notice'	=> array('lang' => 'COOKIE_NOTICE',	'validate' => 'bool',	'type' => 'radio:enabled_disabled', 'explain' => true),
@@ -333,11 +333,14 @@ class acp_board
 				$display_vars = array(
 					'title'	=> 'ACP_LOAD_SETTINGS',
 					'vars'	=> array(
-						'legend1'			=> 'GENERAL_SETTINGS',
-						'limit_load'		=> array('lang' => 'LIMIT_LOAD',		'validate' => 'int:0:9999',	'type' => 'number:0:9999', 'explain' => true),
-						'session_length'	=> array('lang' => 'SESSION_LENGTH',	'validate' => 'int:60:9999999999',	'type' => 'number:60:9999999999', 'explain' => true, 'append' => ' ' . $user->lang['SECONDS']),
-						'active_sessions'	=> array('lang' => 'LIMIT_SESSIONS',	'validate' => 'int:0:9999',	'type' => 'number:0:9999', 'explain' => true),
-						'load_online_time'	=> array('lang' => 'ONLINE_LENGTH',		'validate' => 'int:0:999',	'type' => 'number:0:999', 'explain' => true, 'append' => ' ' . $user->lang['MINUTES']),
+						'legend1'				=> 'GENERAL_SETTINGS',
+						'limit_load'			=> array('lang' => 'LIMIT_LOAD',			'validate' => 'int:0:9999',	'type' => 'number:0:9999', 'explain' => true),
+						'session_length'		=> array('lang' => 'SESSION_LENGTH',		'validate' => 'int:60:86400',	'type' => 'number:60:86400', 'explain' => true, 'append' => ' ' . $user->lang['SECONDS']),
+						'session_gc'			=> array('lang' => 'SESSION_GC',			'validate' => 'int:60:86400',	'type' => 'number:60:86400', 'explain' => true, 'append' => ' ' . $user->lang['SECONDS']),
+						'session_guest_length'	=> array('lang' => 'SESSION_GUEST_LENGTH',	'validate' => 'int:60:86400',	'type' => 'number:60:86400', 'explain' => true, 'append' => ' ' . $user->lang['SECONDS']),
+						'session_guest_gc'		=> array('lang' => 'SESSION_GUEST_GC',		'validate' => 'int:60:86400',	'type' => 'number:60:86400', 'explain' => true, 'append' => ' ' . $user->lang['SECONDS']),
+						'active_sessions'		=> array('lang' => 'LIMIT_SESSIONS',		'validate' => 'int:0:9999',	'type' => 'number:0:9999', 'explain' => true),
+						'load_online_time'		=> array('lang' => 'ONLINE_LENGTH',			'validate' => 'int:0:999',	'type' => 'number:0:999', 'explain' => true, 'append' => ' ' . $user->lang['MINUTES']),
 						'read_notification_expire_days'	=> array('lang' => 'READ_NOTIFICATION_EXPIRE_DAYS',	'validate' => 'int:0',	'type' => 'number:0', 'explain' => true, 'append' => ' ' . $user->lang['DAYS']),
 
 						'legend2'				=> 'GENERAL_OPTIONS',
@@ -386,7 +389,7 @@ class acp_board
 					'vars'	=> array(
 						'legend1'				=> 'ACP_SERVER_SETTINGS',
 						'gzip_compress'			=> array('lang' => 'ENABLE_GZIP',		'validate' => 'bool',	'type' => 'radio:yes_no', 'explain' => true),
-						'use_system_cron'		=> array('lang' => 'USE_SYSTEM_CRON',		'validate' => 'bool',	'type' => 'radio:yes_no', 'explain' => true),
+						'use_system_cron'		=> array('lang' => 'USE_SYSTEM_CRON',		'validate' => 'bool',	'type' => 'radio:enabled_disabled', 'explain' => true),
 
 						'legend2'				=> 'PATH_SETTINGS',
 						'enable_mod_rewrite'	=> array('lang' => 'MOD_REWRITE_ENABLE',	'validate' => 'bool',	'type' => 'custom', 'method' => 'enable_mod_rewrite', 'explain' => true),
@@ -398,7 +401,7 @@ class acp_board
 						'legend3'				=> 'SERVER_URL_SETTINGS',
 						'force_server_vars'		=> array('lang' => 'FORCE_SERVER_VARS',	'validate' => 'bool',			'type' => 'radio:yes_no', 'explain' => true),
 						'server_protocol'		=> array('lang' => 'SERVER_PROTOCOL',	'validate' => 'string',			'type' => 'text:10:10', 'explain' => true),
-						'server_name'			=> array('lang' => 'SERVER_NAME',		'validate' => 'string',			'type' => 'text:40:255', 'explain' => true),
+						'server_name'			=> array('lang' => 'SERVER_NAME',		'validate' => 'string:1:255',		'type' => 'text:40:255', 'explain' => true),
 						'server_port'			=> array('lang' => 'SERVER_PORT',		'validate' => 'int:0:99999',			'type' => 'number:0:99999', 'explain' => true),
 						'script_path'			=> array('lang' => 'SCRIPT_PATH',		'validate' => 'script_path',	'type' => 'text::255', 'explain' => true),
 
@@ -531,6 +534,12 @@ class acp_board
 					$error[] = $language->lang('AVATAR_NO_UPLOAD_DIR');
 				}
 			}
+		}
+
+		// Normalize the server name before validation so whitespace-only values are rejected
+		if ($mode == 'server' && isset($cfg_array['server_name']))
+		{
+			$cfg_array['server_name'] = trim($cfg_array['server_name']);
 		}
 
 		// We validate the complete config if wished
@@ -670,6 +679,21 @@ class acp_board
 							// because that is the password replacement we use to not
 							// send the password to the output
 							continue;
+						}
+
+						if (substr($field, -7) === '_secret')
+						{
+							// Do not update secret fields if the content starts with ********
+							if ($submit && strpos($cfg_array[$field], '********') === 0)
+							{
+								continue;
+							}
+							else if (!$submit && !empty($cfg_array[$field]))
+							{
+								// For display purposes, replace the secret with ******** and show last 4 characters
+								// to give the admin a hint what secret is used
+								$cfg_array[$field] = '********' . substr($cfg_array[$field], -4);
+							}
 						}
 
 						$old_auth_config[$field] = $this->new_config[$field];
@@ -921,7 +945,7 @@ class acp_board
 	*/
 	function select_acc_activation($selected_value, $value)
 	{
-		global $user, $config;
+		global $user, $config, $phpbb_dispatcher;
 
 		$act_ary = array(
 			'ACC_DISABLE'	=> array(true, USER_ACTIVATION_DISABLE),
@@ -931,6 +955,18 @@ class acp_board
 		);
 
 		$act_options = '';
+
+		/**
+		 * Event to add and/or modify account activation configurations
+		 *
+		 * @event core.acp_account_activation_edit_add
+		 * @var	array	act_ary		Array of account activation methods
+		 * @var	string	act_options	Options available in the activation method
+		 * @since 3.3.15-RC1
+		 */
+		$vars = ['act_ary', 'act_options'];
+		extract($phpbb_dispatcher->trigger_event('core.acp_account_activation_edit_add', compact($vars)));
+
 		foreach ($act_ary as $key => $data)
 		{
 			list($available, $value) = $data;

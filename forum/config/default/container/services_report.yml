@@ -7,6 +7,7 @@ services:
             - '@user'
             - '@template'
             - '@controller.helper'
+            - '@language'
             - '@request'
             - '@captcha.factory'
             - '@phpbb.report.handler_factory'
@@ -40,6 +41,7 @@ services:
             - '@auth'
             - '@user'
             - '@notification_manager'
+            - '@content.visibility'
 
     phpbb.report.handlers.report_handler_post:
         class: phpbb\report\report_handler_post
@@ -51,3 +53,4 @@ services:
             - '@auth'
             - '@user'
             - '@notification_manager'
+            - '@content.visibility'

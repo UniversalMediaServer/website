@@ -463,10 +463,7 @@ class auth_admin extends \phpbb\auth\auth
 				foreach ($content_array as $ug_id => $ug_array)
 				{
 					// Build role dropdown options
-					$current_role_id = (isset($cur_roles[$ug_id][$forum_id])) ? $cur_roles[$ug_id][$forum_id] : 0;
-
 					$role_options = array();
-
 					$s_role_options = '';
 					$current_role_id = (isset($cur_roles[$ug_id][$forum_id])) ? $cur_roles[$ug_id][$forum_id] : 0;
 
@@ -481,7 +478,7 @@ class auth_admin extends \phpbb\auth\auth
 						$role_options[] = array(
 							'ID'	=> $role_id,
 							'ROLE_NAME'	=> $role_name,
-							'TITLE'		=> $role_description,
+							'TITLE'		=> (!empty($user->lang[$role_row['role_description']])) ? $role_description : nl2br(htmlspecialchars($role_row['role_description'], ENT_COMPAT)),
 							'SELECTED'	=> $role_id == $current_role_id,
 						);
 					}
@@ -560,10 +557,7 @@ class auth_admin extends \phpbb\auth\auth
 				foreach ($content_array as $forum_id => $forum_array)
 				{
 					// Build role dropdown options
-					$current_role_id = (isset($cur_roles[$ug_id][$forum_id])) ? $cur_roles[$ug_id][$forum_id] : 0;
-
 					$role_options = array();
-
 					$current_role_id = (isset($cur_roles[$ug_id][$forum_id])) ? $cur_roles[$ug_id][$forum_id] : 0;
 					$s_role_options = '';
 
@@ -578,7 +572,7 @@ class auth_admin extends \phpbb\auth\auth
 						$role_options[] = array(
 							'ID'	=> $role_id,
 							'ROLE_NAME'	=> $role_name,
-							'TITLE'		=> $role_description,
+							'TITLE'		=> (!empty($user->lang[$role_row['role_description']])) ? $role_description : nl2br(htmlspecialchars($role_row['role_description'], ENT_COMPAT)),
 							'SELECTED'	=> $role_id == $current_role_id,
 						);
 					}
